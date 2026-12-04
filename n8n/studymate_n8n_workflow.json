@@ -1,0 +1,178 @@
+{
+  "name": "StudyMate - Generate, Record, Teacher-approved Email",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "studymate",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-generate",
+      "name": "Generation Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -700,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8000/api/generate",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { topic: $json.body.topic, question_count: $json.body.question_count || 5, document_id: $json.body.document_id } }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "generate-api",
+      "name": "Generate Study Material",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -440,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const r = $input.first().json; return [{json:{run_id:r.run_id,status:r.status,topic:r.result?.topic,notes_count:r.result?.notes?.length || 0,quiz_count:r.result?.quiz?.length || 0,recorded_at:new Date().toISOString(),result:r.result}}];"
+      },
+      "id": "record-generation",
+      "name": "Record Generation Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -180,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{$json}}",
+        "options": {}
+      },
+      "id": "respond-generation",
+      "name": "Return Generation Result",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        80,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "studymate-approved",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "webhook-approved",
+      "name": "Teacher Approval Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -700,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const p = $input.first().json.body || $input.first().json; const result = p.result || {}; const notes = (result.notes || []).map((n,i)=>`${i+1}. ${n.point} [${n.citation?.source || 'source'} - ${n.citation?.location || 'location'}]`).join('\\\\n'); const quiz = (result.quiz || []).map((q,i)=>`${i+1}. ${q.question}\\\\nAnswer: ${q.answer}\\\\nCitation: ${q.citation?.source || ''} - ${q.citation?.location || ''}`).join('\\\\n\\\\n'); return [{json:{to:p.teacher_email || '',subject:`StudyMate approved output: ${p.topic || 'Study material'}`,message:`Teacher-approved StudyMate output\\\\nRun ID: ${p.run_id}\\\\nTopic: ${p.topic}\\\\nStatus: ${p.status}\\\\nTeacher note: ${p.teacher_note || 'None'}\\\\n\\\\nSTUDY NOTES\\\\n${notes}\\\\n\\\\nQUIZ\\\\n${quiz}`}}];"
+      },
+      "id": "format-email",
+      "name": "Format Approved Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -440,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "studymate@example.com",
+        "toEmail": "={{$json.to}}",
+        "subject": "={{$json.subject}}",
+        "emailType": "text",
+        "message": "={{$json.message}}",
+        "options": {}
+      },
+      "id": "send-email",
+      "name": "Send Approved Output Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        -180,
+        180
+      ]
+    }
+  ],
+  "connections": {
+    "Generation Webhook": {
+      "main": [
+        [
+          {
+            "node": "Generate Study Material",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Study Material": {
+      "main": [
+        [
+          {
+            "node": "Record Generation Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record Generation Result": {
+      "main": [
+        [
+          {
+            "node": "Return Generation Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Teacher Approval Webhook": {
+      "main": [
+        [
+          {
+            "node": "Format Approved Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Approved Output": {
+      "main": [
+        [
+          {
+            "node": "Send Approved Output Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "studymate-assignment2-v2"
+}
